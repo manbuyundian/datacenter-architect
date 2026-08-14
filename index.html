@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DC-Sizer Enterprise | 数据中心规划与选型决策系统</title>
+  <!-- Tailwind CSS & Vue 3 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    /* 自定义滚动条 */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 font-sans antialiased">
+  <div id="app" class="min-h-screen flex flex-col">
+    
+    <!-- 1. 顶部导航与状态栏 -->
+    <header class="bg-slate-800 border-b border-slate-700 py-3 px-6 flex justify-between items-center sticky top-0 z-50">
+      <div class="flex items-center space-x-3">
+        <div class="bg-blue-600 p-2 rounded-lg text-white">
+          <i class="fa-solid fa-layer-group text-lg"></i>
+        </div>
+        <div>
+          <h1 class="text-base font-bold tracking-wide flex items-center gap-2">
+            DC-Sizer Enterprise 
+            <span class="text-xs bg-blue-500/20 text-blue-400 border border-blue-500/30 px-1.5 py-0.5 rounded">v3.0 智算全功能版</span>
+          </h1>
+          <p class="text-xs text-slate-400">数据中心基础设施全自动选型、2D平面布局与造价决策平台</p>
+        </div>
+      </div>
+      <div class="flex items-center space-x-4">
+        <button @click="exportBOM" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-file-excel"></i> 导出完整 BOM
+        </button>
+        <button @click="window.print()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-print"></i> 打印报告
+        </button>
+      </div>
+    </header>
+
+    <!-- 2. 主体操作与展示区 -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-5">
+      
+      <!-- 左侧：参数控制中枢 (4 Cols) -->
+      <div class="lg:col-span-4 space-y-4">
+        
+        <!-- 基础空间与土建 -->
+        <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 space-y-4">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2 border-b border-slate-700 pb-2">
+            <i class="fa-solid fa-cube text-blue-400"></i> 1. 建筑空间与土建荷载
+          </h2>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <span class="text-xs text-slate-400">机房长度 L (m)</span>
+              <input type="number" v-model.number="input.length" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded p-2 text-sm text-white focus:border-blue-500 outline-none">
+            </div>
+            <div>
+              <span class="text-xs text-slate-400">机房宽度 W (m)</span>
+              <input type="number" v-model.number="input.width" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded p-2 text-sm text-white focus:border-blue-500 outline-none">
+            </div>
+            <div>
+              <span class="text-xs text-slate-400">梁底净高 H (m)</span>
+              <input type="number" v-model.number="input.height" step="0.1" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded p-2 text-sm text-white focus:border-blue-500 outline-none">
+            </div>
+            <div>
+              <span class="text-xs text-slate-400">原建筑承重 (kg/㎡)</span>
+              <input type="number" v-model.number="input.floorLoadLimit" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded p-2 text-sm text-white focus:border-blue-500 outline-none">
+            </div>
+          </div>
+          <div class="text-xs text-slate-400 flex justify-between">
+            <span>总规划面积: <b class="text-blue-400">{{ totalArea }} ㎡</b></span>
+            <span>总空间容积: <b class="text-blue-400">{{ totalVolume }} m³</b></span>
+          </div>
+        </div>
+
+        <!-- 算力功耗与制冷模式 -->
+        <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 space-y-4">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2 border-b border-slate-700 pb-2">
+            <i class="fa-solid fa-bolt text-amber-400"></i> 2. 算力密度与架构规范
+          </h2>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-400">单机柜设计功率</span>
+              <span class="font-bold" :class="input.rackPower >= 15 ? 'text-purple-400' : 'text-blue-400'">
+                {{ input.rackPower }} kW/柜 {{ input.rackPower >= 15 ? '(AI 高密液冷模式)' : '(传统风冷模式)' }}
+              </span>
+            </div>
+            <input type="range" min="3" max="40" step="1" v-model.number="input.rackPower" class="w-full accent-blue-500">
+            <div class="flex justify-between text-[10px] text-slate-500 mt-0.5">
+              <span>3kW (通用)</span>
+              <span>8kW (云计算)</span>
+              <span>20kW+ (GPU 智算)</span>
+              <span>40kW</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <span class="text-xs text-slate-400">建设等级</span>
+              <select v-model="input.tier" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded p-2 text-xs text-white outline-none">
+                <option value="A">GB-A 级 (2N 容错)</option>
+                <option value="B">GB-B 级 (N+1 冗余)</option>
+              </select>
+            </div>
+            <div>
+              <span class="text-xs text-slate-400">所在区域(气候联动)</span>
+              <select v-model="input.city" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded p-2 text-xs text-white outline-none">
+                <option value="north">北方区(张家口/乌兰察布 - 免费冷源长)</option>
+                <option value="central">华东/华中(上海/武汉 - 气候温和)</option>
+                <option value="south">华南区(深圳/广州 - 高温高湿)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- 财务参数 -->
+        <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 space-y-3">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2 border-b border-slate-700 pb-2">
+            <i class="fa-solid fa-coins text-emerald-400"></i> 3. 商业与电价参数
+          </h2>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <span class="text-xs text-slate-400">平均工业电价 (元/度)</span>
+              <input type="number" v-model.number="input.electricityPrice" step="0.05" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded p-2 text-xs text-white outline-none">
+            </div>
+            <div>
+              <span class="text-xs text-slate-400">对外出租租金 (元/柜/月)</span>
+              <input type="number" v-model.number="input.rackRent" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded p-2 text-xs text-white outline-none">
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 右侧：多维大屏展示区 (8 Cols) -->
+      <div class="lg:col-span-8 space-y-4">
+        
+        <!-- 1. 核心 KPI 看板 -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+            <div class="text-slate-400 text-xs font-medium">可规划机柜总数</div>
+            <div class="text-2xl font-black text-white mt-1">{{ calcs.rackCount }} <span class="text-xs font-normal text-slate-400">架</span></div>
+            <div class="text-xs text-blue-400 mt-1">{{ calcs.rowCount }} 排 / {{ calcs.aisleCount }} 个封闭通道</div>
+          </div>
+          <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+            <div class="text-slate-400 text-xs font-medium">IT 总负荷 / 变压器</div>
+            <div class="text-2xl font-black text-blue-400 mt-1">{{ calcs.itPower }} <span class="text-xs font-normal">kW</span></div>
+            <div class="text-xs text-slate-400 mt-1">推荐: {{ calcs.transformerKva }} kVA 变压器</div>
+          </div>
+          <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+            <div class="text-slate-400 text-xs font-medium">总投资概算 (CAPEX)</div>
+            <div class="text-2xl font-black text-emerald-400 mt-1">￥{{ (calcs.capex / 10000).toFixed(1) }} <span class="text-xs font-normal">万</span></div>
+            <div class="text-xs text-slate-400 mt-1">约 {{ (calcs.capex / calcs.rackCount / 10000).toFixed(1) }} 万元/柜</div>
+          </div>
+          <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+            <div class="text-slate-400 text-xs font-medium">综合年 PUE / 投资回本</div>
+            <div class="text-2xl font-black text-purple-400 mt-1">{{ calcs.annualPue }}</div>
+            <div class="text-xs text-slate-400 mt-1">预计 <b class="text-white">{{ calcs.paybackYears }}</b> 年回收建设成本</div>
+          </div>
+        </div>
+
+        <!-- 2. 安全合规预警横幅 -->
+        <div v-if="calcs.loadWarning" class="bg-red-500/10 border border-red-500/40 p-3 rounded-xl flex items-center justify-between text-xs text-red-300">
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-triangle-exclamation text-base text-red-500"></i>
+            <span><b>土建承重超标预警：</b>当前电池/设备区等效荷载达 <b>{{ calcs.actualBatteryLoad }} kg/㎡</b>，超过建筑限额 ({{ input.floorLoadLimit }} kg/㎡)！</span>
+          </div>
+          <span class="bg-red-500/20 text-red-200 px-2 py-1 rounded">需增加钢梁/碳纤维加固</span>
+        </div>
+
+        <!-- 3. 功能 Tab 选项卡 -->
+        <div class="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
+          <div class="flex border-b border-slate-700 bg-slate-850 text-xs">
+            <button @click="activeTab = 'layout'" :class="activeTab === 'layout' ? 'border-b-2 border-blue-500 text-white font-bold bg-slate-800' : 'text-slate-400 hover:text-white'" class="py-3 px-6 transition flex items-center gap-2">
+              <i class="fa-solid fa-map"></i> 2D 平面排布图 (Auto-Layout)
+            </button>
+            <button @click="activeTab = 'bom'" :class="activeTab === 'bom' ? 'border-b-2 border-blue-500 text-white font-bold bg-slate-800' : 'text-slate-400 hover:text-white'" class="py-3 px-6 transition flex items-center gap-2">
+              <i class="fa-solid fa-table-list"></i> 全专业设备选型清单 (BOM)
+            </button>
+            <button @click="activeTab = 'finance'" :class="activeTab === 'finance' ? 'border-b-2 border-blue-500 text-white font-bold bg-slate-800' : 'text-slate-400 hover:text-white'" class="py-3 px-6 transition flex items-center gap-2">
+              <i class="fa-solid fa-chart-pie"></i> TCO 财务与能效分析
+            </button>
+          </div>
+
+          <!-- Tab 1: 2D 平面自动生成画布 -->
+          <div v-show="activeTab === 'layout'" class="p-4 space-y-3">
+            <div class="flex justify-between items-center text-xs text-slate-400">
+              <span>根据建筑尺寸 ({{ input.length }}m × {{ input.width }}m) 自动生成的标准平面布局</span>
+              <div class="flex gap-3">
+                <span class="flex items-center gap-1"><span class="w-3 h-3 bg-blue-600 rounded-sm"></span> IT机柜</span>
+                <span class="flex items-center gap-1"><span class="w-3 h-3 bg-cyan-400 rounded-sm"></span> 冷通道封闭</span>
+                <span class="flex items-center gap-1"><span class="w-3 h-3 bg-indigo-500 rounded-sm"></span> 精密空调/CDU</span>
+                <span class="flex items-center gap-1"><span class="w-3 h-3 bg-amber-600 rounded-sm"></span> 配电房/电池室</span>
+              </div>
+            </div>
+            <div class="bg-slate-950 p-2 rounded-lg border border-slate-700 flex justify-center">
+              <canvas id="layoutCanvas" width="760" height="360" class="max-w-full"></canvas>
+            </div>
+          </div>
+
+          <!-- Tab 2: 全专业工程清单 (BOM) -->
+          <div v-show="activeTab === 'bom'" class="p-0">
+            <div class="overflow-x-auto max-h-[420px]">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-900/80 text-slate-400 sticky top-0">
+                  <tr>
+                    <th class="p-3">系统类别</th>
+                    <th class="p-3">设备/材料名称</th>
+                    <th class="p-3">选型规格与技术要求</th>
+                    <th class="p-3 text-center">数量</th>
+                    <th class="p-3 text-right">估算单价(元)</th>
+                    <th class="p-3 text-right">合价(万元)</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-700 text-slate-300">
+                  <tr v-for="(item, idx) in bomList" :key="idx" class="hover:bg-slate-700/40">
+                    <td class="p-3 font-semibold text-blue-400">{{ item.category }}</td>
+                    <td class="p-3 font-medium text-white">{{ item.name }}</td>
+                    <td class="p-3 text-slate-400 text-[11px]">{{ item.spec }}</td>
+                    <td class="p-3 text-center font-bold">{{ item.qty }} {{ item.unit }}</td>
+                    <td class="p-3 text-right text-slate-400">￥{{ item.price.toLocaleString() }}</td>
+                    <td class="p-3 text-right font-bold text-white">￥{{ ((item.price * item.qty) / 10000).toFixed(2) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Tab 3: TCO 财务与能效 -->
+          <div v-show="activeTab === 'finance'" class="p-5 space-y-4">
+            <div class="grid grid-cols-3 gap-4">
+              <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
+                <div class="text-xs text-slate-400">年总耗电量</div>
+                <div class="text-xl font-bold text-amber-400 mt-1">{{ (calcs.annualKwh / 10000).toFixed(1) }} <span class="text-xs font-normal">万度/年</span></div>
+                <div class="text-[11px] text-slate-500 mt-1">IT电量: {{ (calcs.itPower * 8760 / 10000).toFixed(1) }} 万度</div>
+              </div>
+              <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
+                <div class="text-xs text-slate-400">年电费支出 (OPEX)</div>
+                <div class="text-xl font-bold text-red-400 mt-1">￥{{ (calcs.annualOpex / 10000).toFixed(1) }} <span class="text-xs font-normal">万元</span></div>
+                <div class="text-[11px] text-slate-500 mt-1">按 ￥{{ input.electricityPrice }}/度 计算</div>
+              </div>
+              <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
+                <div class="text-xs text-slate-400">年机柜满载租金收益</div>
+                <div class="text-xl font-bold text-emerald-400 mt-1">￥{{ (calcs.annualRevenue / 10000).toFixed(1) }} <span class="text-xs font-normal">万元</span></div>
+                <div class="text-[11px] text-slate-500 mt-1">净年利润估算: ￥{{ ((calcs.annualRevenue - calcs.annualOpex) / 10000).toFixed(1) }} 万</div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+
+    </main>
+  </div>
+
+  <!-- Vue 3 计算与 Canvas 渲染逻辑 -->
+  <script>
+    const { createApp, reactive, computed, onMounted, watch } = Vue;
+
+    createApp({
+      setup() {
+        const input = reactive({
+          length: 24,
+          width: 14,
+          height: 3.8,
+          floorLoadLimit: 600, // kg/m2
+          rackPower: 8,       // kW
+          tier: 'A',
+          city: 'north',
+          electricityPrice: 0.75,
+          rackRent: 4500
+        });
+
+        const activeTab = reactive({ value: 'layout' });
+
+        const totalArea = computed(() => input.length * input.width);
+        const totalVolume = computed(() => totalArea.value * input.height);
+
+        // 核心综合推导引擎
+        const calcs = computed(() => {
+          const area = totalArea.value;
+          
+          // 1. 白区与黑区分摊
+          const whiteRatio = input.tier === 'A' ? 0.50 : 0.60;
+          const whiteSpace = Math.round(area * whiteRatio);
+          const powerSpace = area - whiteSpace;
+
+          // 2. 机柜与排布
+          const isLiquid = input.rackPower >= 15;
+          const rackAreaFootprint = isLiquid ? 3.5 : 2.8;
+          const rackCount = Math.max(4, Math.floor(whiteSpace / rackAreaFootprint));
+          
+          const racksPerRow = Math.min(14, Math.max(6, Math.floor(input.length * 0.7 / 0.65)));
+          const rowCount = Math.max(2, Math.ceil(rackCount / racksPerRow));
+          const aisleCount = Math.max(1, Math.ceil(rowCount / 2));
+
+          // 3. 电力负荷
+          const itPower = Math.round(rackCount * input.rackPower);
+          const pueMap = { north: 1.22, central: 1.32, south: 1.40 };
+          let annualPue = pueMap[input.city];
+          if (isLiquid) annualPue -= 0.12; // 液冷 PUE 下降
+
+          const totalFacilityKw = itPower * annualPue;
+          const transformerKva = Math.ceil((totalFacilityKw / 0.85 / 0.75) / 100) * 100;
+
+          // 4. 荷载校核
+          const batteryWeight = (rackCount * 180) + (input.tier === 'A' ? 4000 : 2000);
+          const actualBatteryLoad = Math.round(batteryWeight / (powerSpace * 0.4));
+          const loadWarning = actualBatteryLoad > input.floorLoadLimit;
+
+          // 5. 财务计算
+          // CAPEX: 装修(1200/㎡) + 电力(7000/kW) + 暖通(4000/kW) + 弱电机柜等
+          const capex = (area * 1500) + (itPower * 9500) + (rackCount * 8000);
+          const annualKwh = itPower * annualPue * 8760;
+          const annualOpex = annualKwh * input.electricityPrice;
+          const annualRevenue = rackCount * input.rackRent * 12;
+          const netProfit = Math.max(1, annualRevenue - annualOpex);
+          const paybackYears = (capex / netProfit).toFixed(1);
+
+          return {
+            whiteSpace,
+            powerSpace,
+            rackCount,
+            rowCount,
+            aisleCount,
+            itPower,
+            annualPue: annualPue.toFixed(2),
+            transformerKva,
+            actualBatteryLoad,
+            loadWarning,
+            capex,
+            annualKwh,
+            annualOpex,
+            annualRevenue,
+            paybackYears,
+            isLiquid
+          };
+        });
+
+        // 全专业 BOM 清单生成
+        const bomList = computed(() => {
+          const c = calcs.value;
+          const isA = input.tier === 'A';
+          const list = [
+            // 1. 机房结构
+            { category: '结构与机柜', name: '42U 标准服务器机柜', spec: '600×1200×2000mm 承重1500kg', qty: c.rackCount, unit: '台', price: 3800 },
+            { category: '结构与机柜', name: '冷/热通道封闭单元', spec: '双侧电动平移门 + 消防联动活动顶天窗', qty: c.aisleCount, unit: '套', price: 28000 },
+            
+            // 2. 配电与UPS
+            { category: '供配电系统', name: '高频模块化 UPS 主机', spec: `${Math.ceil(c.itPower * 1.25 / 100) * 100}kVA (冗余配置)`, qty: isA ? 2 : 1, unit: '套', price: isA ? 280000 : 160000 },
+            { category: '供配电系统', name: '磷酸铁锂 / 铅酸蓄电池组', spec: '后备时长 30 分钟满载设计', qty: isA ? 2 : 1, unit: '组', price: 120000 },
+            { category: '供配电系统', name: '智能双路机架 PDU', spec: input.rackPower > 8 ? '三相 380V 32A 计量型' : '单相 220V 32A 监测型', qty: c.rackCount * 2, unit: '根', price: 1500 },
+            { category: '供配电系统', name: '精密列头配电柜', spec: '双母线进线，微机综合监测', qty: c.rowCount * (isA ? 2 : 1), unit: '台', price: 32000 },
+
+            // 3. 暖通系统
+            c.isLiquid 
+              ? { category: '暖通制冷系统', name: '二次侧冷量分配单元 (CDU)', spec: '变频屏蔽泵组，流量 30m³/h', qty: Math.ceil(c.itPower / 300) + 1, unit: '套', price: 180000 }
+              : { category: '暖通制冷系统', name: '变频房间级精密空调', spec: '单台冷量 80kW，EC风机下送风', qty: Math.ceil(c.itPower / 70) + (isA ? 2 : 1), unit: '台', price: 85000 },
+
+            // 4. 动环监控与安防
+            { category: '弱电与动环', name: 'DCIM 动环监控平台系统', spec: '1U 工业主机 + 全套动力/环境传感器', qty: 1, unit: '套', price: 65000 },
+            { category: '弱电与动环', name: 'AI 网络高清摄像机', spec: '400万星光级，通道对射与大厅覆盖', qty: c.aisleCount * 2 + 4, unit: '台', price: 1200 },
+            { category: '消防工程', name: '七氟丙烷气体灭火系统', spec: '管网式无管网自动灭火气体装置', qty: 1, unit: '套', price: 95000 }
+          ];
+          return list;
+        });
+
+        // 2D 平面排布 Canvas 渲染
+        const drawLayout = () => {
+          const canvas = document.getElementById('layoutCanvas');
+          if (!canvas) return;
+          const ctx = canvas.getContext('2d');
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+          const W = canvas.width;
+          const H = canvas.height;
+          const margin = 30;
+
+          // 绘制外墙
+          ctx.strokeStyle = '#64748b';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(margin, margin, W - margin * 2, H - margin * 2);
+
+          // 划分白区(左) 与 黑区/配电间(右)
+          const splitX = margin + (W - margin * 2) * 0.65;
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(splitX, margin);
+          ctx.lineTo(splitX, H - margin);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // 绘制文字标注
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '11px sans-serif';
+          ctx.fillText('IT 白区 (主机房)', margin + 15, margin + 20);
+          ctx.fillText('配电室 & 电池间', splitX + 15, margin + 20);
+
+          // 绘制机柜排与通道 (白区内)
+          const rows = calcs.value.rowCount;
+          const rowStartX = margin + 30;
+          const rowStartY = margin + 45;
+          const rowWidth = (splitX - margin - 60);
+          const rowHeight = 22;
+          const gap = 16;
+
+          for (let i = 0; i < rows; i++) {
+            const y = rowStartY + i * (rowHeight + gap);
+            if (y + rowHeight > H - margin - 20) break;
+
+            // 绘制机柜排
+            ctx.fillStyle = '#2563eb';
+            ctx.fillRect(rowStartX, y, rowWidth, rowHeight);
+
+            // 每隔两排绘制冷通道封闭顶棚
+            if (i % 2 === 0 && i + 1 < rows) {
+              ctx.fillStyle = 'rgba(34, 211, 238, 0.25)';
+              ctx.fillRect(rowStartX, y + rowHeight, rowWidth, gap);
+              ctx.strokeStyle = '#22d3ee';
+              ctx.lineWidth = 1;
+              ctx.strokeRect(rowStartX, y + rowHeight, rowWidth, gap);
+            }
+          }
+
+          // 绘制空调/CDU 单元 (主机房两侧)
+          ctx.fillStyle = '#6366f1';
+          ctx.fillRect(splitX - 35, rowStartY, 25, 45);
+          ctx.fillRect(splitX - 35, H - margin - 70, 25, 45);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '9px sans-serif';
+          ctx.fillText('AC/CDU', splitX - 34, rowStartY + 25);
+
+          // 绘制配电房内的大型设备 (UPS / 变压器)
+          ctx.fillStyle = '#d97706';
+          ctx.fillRect(splitX + 25, rowStartY, 50, 60);
+          ctx.fillText('变压器', splitX + 32, rowStartY + 35);
+
+          ctx.fillStyle = '#059669';
+          ctx.fillRect(splitX + 25, rowStartY + 75, 50, 50);
+          ctx.fillText('UPS主机', splitX + 28, rowStartY + 105);
+
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(splitX + 25, rowStartY + 140, 50, 80);
+          ctx.fillText('蓄电池柜组', splitX + 25, rowStartY + 185);
+        };
+
+        const exportBOM = () => {
+          let csv = "系统类别,设备名称,规格技术要求,数量,单位,单价(元),合价(万元)\n";
+          bomList.value.forEach(item => {
+            csv += `"${item.category}","${item.name}","${item.spec}",${item.qty},"${item.unit}",${item.price},${((item.price * item.qty)/10000).toFixed(2)}\n`;
+          });
+          const blob = new Blob(["\ufeff" + csv], { type: 'text/csv;charset=utf-8;' });
+          const link = document.createElement("a");
+          link.href = URL.createObjectURL(blob);
+          link.download = `机房工程全专业选型清单_${totalArea.value}平米.csv`;
+          link.click();
+        };
+
+        onMounted(() => {
+          drawLayout();
+        });
+
+        watch([() => input.length, () => input.width, () => input.rackPower, () => input.tier, () => activeTab.value], () => {
+          setTimeout(drawLayout, 50);
+        });
+
+        return {
+          input,
+          activeTab: activeTab.value,
+          totalArea,
+          totalVolume,
+          calcs,
+          bomList,
+          exportBOM
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>
