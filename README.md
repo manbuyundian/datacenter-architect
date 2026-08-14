@@ -37,4 +37,4 @@ git clone https://github.com/manbuyundian/datacenter-architect.git
 
 # 2. 进入目录并用任意浏览器打开 index.html 即可
 cd datacenter-architect
-open index.html # 或在 Windows 上双击 index.html
+open index.html # 或在 Windows 上双击 index.html"# datacenter-architect" 
